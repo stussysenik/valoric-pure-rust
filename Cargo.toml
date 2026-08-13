@@ -1,0 +1,15 @@
+[package]
+name = "valoric"
+version = "0.1.0"
+edition = "2024"
+description = "Valoric core: a typed document IR, compiler, and append-only ledger — pure Rust, target-agnostic."
+license = "MIT"
+authors = ["Valoric"]
+
+[lib]
+name = "valoric"
+path = "src/lib.rs"
+
+[dependencies]
+
+[dev-dependencies]
