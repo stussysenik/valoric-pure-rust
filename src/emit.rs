@@ -22,6 +22,8 @@ use crate::ir::{
 };
 use crate::scale::Style;
 
+pub mod html;
+
 /// The pieces [`Target::file`] composes. A target reads what it needs; the walk
 /// produces all of them so no piece is silently lost when the walk changes.
 #[derive(Debug, Clone, Default)]
@@ -350,10 +352,11 @@ pub struct Registered<'a> {
 /// trait's exhaustiveness guarantees a new `NodeKind` breaks every entry at
 /// compile time.
 pub fn registry<'a>() -> Vec<Registered<'a>> {
-    // Populated when the first concrete target is implemented. The empty
-    // vector is intentional: the registry is the list of ships, and a crate
-    // with no targets compiled in ships none.
-    vec![]
+    vec![Registered {
+        name: "html",
+        skins: &["clean", "professional", "playful", "editorial"],
+        make: || Box::new(crate::emit::html::HtmlTarget::new()),
+    }]
 }
 
 #[cfg(test)]
