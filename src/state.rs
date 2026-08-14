@@ -151,6 +151,8 @@ fn update(model: &mut Model, action: Action) -> Model {
                 let ir_json = serde_json::to_string(&ir).unwrap_or_default();
                 let doc_name = format!("Generated: {}", if prompt.len() > 40 { &prompt[..40] } else { &prompt });
                 let id = format!("doc_{}", model.docs.len());
+                // Snapshot to the append-only ledger before ir_json moves in.
+                record_version(&mut model.versions, id.clone(), format!("Generated: {}", doc_name), ir_json.clone());
                 let entry = DocEntry {
                     id: id.clone(),
                     name: doc_name.clone(),
@@ -178,6 +180,8 @@ fn update(model: &mut Model, action: Action) -> Model {
             let ir = valoric::gen::create_blank_doc();
             let rendered = valoric::gen::render_ir_to_html(&ir);
             let ir_json = serde_json::to_string(&ir).unwrap_or_default();
+            let ver_label = format!("Untitled {}", model.docs.len() + 1);
+            record_version(&mut model.versions, id.clone(), ver_label, ir_json.clone());
             let entry = DocEntry {
                 id: id.clone(),
                 name: format!("Untitled {}", model.docs.len() + 1),
@@ -214,24 +218,52 @@ fn update(model: &mut Model, action: Action) -> Model {
             model.chat.clear();
         }
         Action::AddVersion(id, label) => {
-            // Placeholder — would serialize current doc
-            model.versions.push(DocVersion {
-                id: id.clone(),
-                label,
-                timestamp: now(),
-                doc_json: "{}".to_string(),
-            });
+            // Snapshot the current document IR into the append-only ledger.
+            if let Some(doc) = model.docs.iter().find(|d| d.id == id) {
+                record_version(&mut model.versions, id, label, doc.ir_json.clone());
+            }
         }
         Action::DiffVersions(a, b) => {
-            // Placeholder — would compute diff
+            // Structural diff through canonical form — deterministic for equal data.
+            let a_json = model
+                .versions
+                .iter()
+                .find(|v| v.id == a)
+                .map(|v| v.doc_json.clone())
+                .unwrap_or_default();
+            let b_json = model
+                .versions
+                .iter()
+                .find(|v| v.id == b)
+                .map(|v| v.doc_json.clone())
+                .unwrap_or_default();
+            let report = valoric::gen::diff_documents_str(&a_json, &b_json);
             model.chat.push(ChatMsg {
                 role: ChatRole::System,
-                content: format!("Diffing {} vs {}", a, b),
+                content: format!("Diff ({} vs {}):\n{}", a, b, report),
                 timestamp: now(),
             });
         }
     }
     model.clone()
+}
+
+/// Append a version snapshot to the ledger. Idempotent per (id, label):
+/// an existing snapshot with the same id is replaced, so re-generating a
+/// document updates its latest version rather than piling up duplicates.
+fn record_version(versions: &mut Vec<DocVersion>, id: String, label: String, doc_json: String) {
+    if let Some(existing) = versions.iter_mut().find(|v| v.id == id) {
+        existing.label = label;
+        existing.timestamp = now();
+        existing.doc_json = doc_json;
+    } else {
+        versions.push(DocVersion {
+            id,
+            label,
+            timestamp: now(),
+            doc_json,
+        });
+    }
 }
 
 fn now() -> String {
