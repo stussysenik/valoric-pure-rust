@@ -68,99 +68,14 @@ pub fn create_blank_doc() -> App {
 }
 
 /// Render an IR document to an HTML string.
+///
+/// Delegates to the shared [`valoric::emit::app`] walk through the `HtmlTarget`
+/// — the same seam the headless shell uses. One walk, one source of truth: the
+/// GUI and the CLI render byte-identically because both are projections of the
+/// IR, never independent templates.
 pub fn render_ir_to_html(app: &App) -> String {
-    let mut renderer = HtmlRenderer::new();
-    renderer.render_app(app)
-}
-
-/// A simple HTML renderer that walks the IR tree.
-struct HtmlRenderer {
-    indent: usize,
-}
-
-impl HtmlRenderer {
-    fn new() -> Self {
-        Self { indent: 0 }
-    }
-
-    fn render_app(&mut self, app: &App) -> String {
-        self.render_node(&app.root)
-    }
-
-    fn render_node(&mut self, node: &Node) -> String {
-        match &node.k {
-            NodeKind::NStack(dir, rank, kids) => {
-                let dir_str = match dir {
-                    Dir::DH => "row",
-                    Dir::DV => "column",
-                };
-                let gap = crate::ir::rank_name(*rank);
-                let children_html: Vec<String> = kids.iter().map(|c| self.render_child(c)).collect();
-                format!(
-                    "<div class=\"stack stack-{}\" style=\"flex-direction:{};gap:var(--space-{});\">{}</div>",
-                    dir_str,
-                    if *dir == Dir::DH { "row" } else { "column" },
-                    gap,
-                    children_html.join("")
-                )
-            }
-            NodeKind::NText(s) => {
-                format!("<span class=\"text\">{}</span>", html_escape(s))
-            }
-            NodeKind::NButton(label, _) => {
-                format!("<button class=\"btn\">{}</button>", html_escape(label))
-            }
-            NodeKind::NInput(_, placeholder) => {
-                format!("<input class=\"input\" placeholder=\"{}\" />", html_escape(placeholder))
-            }
-            NodeKind::NEach(_, kids) => {
-                let template = if let Some(first) = kids.first() {
-                    self.render_child(first)
-                } else {
-                    String::new()
-                };
-                format!("<div class=\"each\">{}</div>", template)
-            }
-            NodeKind::NImg(src, alt) => {
-                format!("<img class=\"img\" src=\"{}\" alt=\"{}\" />", html_escape(src), html_escape(alt))
-            }
-            NodeKind::NGrid(cols, rank, kids) => {
-                let children_html: Vec<String> = kids.iter().map(|c| self.render_child(c)).collect();
-                let col_count = crate::ir::cols_count(*cols);
-                format!(
-                    "<div class=\"grid\" style=\"grid-template-columns:repeat({},1fr);gap:var(--space-{});\">{}</div>",
-                    col_count,
-                    crate::ir::rank_name(*rank),
-                    children_html.join("")
-                )
-            }
-            NodeKind::NScreen(_, kids) => {
-                let children_html: Vec<String> = kids.iter().map(|c| self.render_child(c)).collect();
-                format!("<div class=\"screen\">{}</div>", children_html.join(""))
-            }
-            NodeKind::NCheckout(label, _) => {
-                format!("<button class=\"btn btn-checkout\">{}</button>", html_escape(label))
-            }
-        }
-    }
-
-    fn render_child(&mut self, child: &ChildEntry) -> String {
-        let node = Node {
-            id: child.id.clone(),
-            k: child.k.clone(),
-            style: child.style,
-            role: child.role,
-        };
-        self.render_node(&node)
-    }
-}
-
-fn html_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#x27;")
+    let mut target = crate::emit::html::HtmlTarget::new();
+    crate::emit::app(app, &mut target)
 }
 
 // --- Document generators ---

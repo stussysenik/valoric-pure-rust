@@ -29,6 +29,7 @@ fn main() {
         "inspect" => cmd_inspect(&args),
         "blank" => cmd_blank(&args),
         "registry" => cmd_registry(),
+        "diff" => cmd_diff(&args),
         _ => usage(),
     }
 }
@@ -40,6 +41,7 @@ fn usage() -> ! {
          \x20   valoric-shell generate <prompt...> [-o FILE]\n\
          \x20   valoric-shell emit     <doc.json>   [-o FILE]\n\
          \x20   valoric-shell inspect  <prompt...>\n\
+         \x20   valoric-shell diff     <a.json> <b.json>\n\
          \x20   valoric-shell blank                 [-o FILE]\n\
          \x20   valoric-shell registry"
     );
@@ -100,9 +102,15 @@ fn cmd_generate(args: &[String]) {
         style: GenStyle::Clean,
     };
     let ir = generate_from_prompt(&prompt, &settings);
-    let rendered = render_html(&ir);
     let path = out.unwrap_or_else(|| "valoric-out.html".into());
-    write_html(&path, &rendered, &format!("generated {} ({} cells, {} edges)", ir_name(&ir), ir.cells.len(), ir.edges.len()));
+    if path.extension().and_then(|e| e.to_str()) == Some("json") {
+        let json = serde_json::to_string_pretty(&ir).unwrap_or_else(|e| die(&format!("serialize IR: {e}")));
+        fs::write(&path, &json).unwrap_or_else(|e| die(&format!("write {}: {}", path.display(), e)));
+        println!("generated {} ({} cells, {} edges) → {} (IR JSON)", ir_name(&ir), ir.cells.len(), ir.edges.len(), path.display());
+    } else {
+        let rendered = render_html(&ir);
+        write_html(&path, &rendered, &format!("generated {} ({} cells, {} edges)", ir_name(&ir), ir.cells.len(), ir.edges.len()));
+    }
 }
 
 fn cmd_emit(args: &[String]) {
@@ -156,6 +164,18 @@ fn cmd_blank(args: &[String]) {
     let rendered = render_html(&ir);
     let path = out.unwrap_or_else(|| "blank.html".into());
     write_html(&path, &rendered, "wrote blank document");
+}
+
+fn cmd_diff(args: &[String]) {
+    let (pos, _) = split_args(args);
+    let a = pos.first().map(PathBuf::from).unwrap_or_else(|| die("diff requires <a.json>"));
+    let b = pos.get(1).map(PathBuf::from).unwrap_or_else(|| die("diff requires <b.json>"));
+    let ja = fs::read_to_string(&a).unwrap_or_else(|e| die(&format!("read {}: {}", a.display(), e)));
+    let jb = fs::read_to_string(&b).unwrap_or_else(|e| die(&format!("read {}: {}", b.display(), e)));
+    let ir_a: valoric::ir::App = serde_json::from_str(&ja).unwrap_or_else(|e| die(&format!("parse {a}: {e}", a = a.display())));
+    let ir_b: valoric::ir::App = serde_json::from_str(&jb).unwrap_or_else(|e| die(&format!("parse {b}: {e}", b = b.display())));
+    let result = valoric::gen::diff_documents(&ir_a, &ir_b);
+    println!("{}", result.report());
 }
 
 fn cmd_registry() {
