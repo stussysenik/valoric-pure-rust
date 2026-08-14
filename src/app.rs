@@ -152,22 +152,69 @@ fn InspectorPanel() -> impl IntoView {
 fn HistoryPanel() -> impl IntoView {
     let store = use_context::<Store>().expect("Store not provided");
     let model = store.model;
+    // Local selection state: the ids of up to two versions to compare.
+    let selected = create_rw_signal::<Vec<String>>(vec![]);
 
     view! {
         <div class="history-panel">
             <div class="inspector-title">"Version History"</div>
+            <div class="history-hint">
+                {move || {
+                    let sel = selected.get();
+                    if sel.is_empty() {
+                        "Select two versions to compare their structural diff.".to_string()
+                    } else if sel.len() == 1 {
+                        "Select one more version.".to_string()
+                    } else {
+                        format!("Comparing {} vs {}", sel[0], sel[1])
+                    }
+                }}
+            </div>
             <div class="version-list">
                 <For
                     each=move || model.get().versions.clone()
                     key=|v| v.id.clone()
-                    children=move |version| view! {
-                        <div class="version-item">
-                            <span class="version-label">{version.label.clone()}</span>
-                            <span class="version-time">{version.timestamp.clone()}</span>
-                        </div>
+                    children=move |version| {
+                        let vid = version.id.clone();
+                        let vid_sel = vid.clone();
+                        let vid_click = vid.clone();
+                        view! {
+                            <div
+                                class="version-item"
+                                class:selected=move || selected.get().contains(&vid_sel)
+                                on:click=move |_| {
+                                    selected.update(|s| {
+                                        if let Some(pos) = s.iter().position(|x| x == &vid_click) {
+                                            s.remove(pos);
+                                        } else if s.len() < 2 {
+                                            s.push(vid_click.clone());
+                                        } else {
+                                            *s = vec![vid_click.clone()];
+                                        }
+                                    });
+                                }
+                            >
+                                <span class="version-label">{version.label.clone()}</span>
+                                <span class="version-time">{version.timestamp.clone()}</span>
+                            </div>
+                        }
                     }
                 />
             </div>
+            <Show when=move || selected.get().len() == 2>
+                <div class="diff-result">
+                    <div class="inspector-title">"Structural Diff"</div>
+                    <pre class="diff-report">
+                        {move || {
+                            let sel = selected.get();
+                            let vers = model.get().versions.clone();
+                            let a = vers.iter().find(|v| v.id == sel[0]).map(|v| v.doc_json.clone()).unwrap_or_default();
+                            let b = vers.iter().find(|v| v.id == sel[1]).map(|v| v.doc_json.clone()).unwrap_or_default();
+                            valoric::gen::diff_documents_str(&a, &b)
+                        }}
+                    </pre>
+                </div>
+            </Show>
         </div>
     }
 }
