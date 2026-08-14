@@ -351,91 +351,131 @@ fn generate_shop_app(_settings: &crate::types::GenSettings) -> App {
     }
 }
 
-fn generate_blog_app(_settings: &crate::types::GenSettings) -> App {
-    App {
-        v: 0,
-        cells: vec![],
-        edges: vec![],
-        root: Node {
-            id: NodeId("root".into()),
-            k: NodeKind::NStack(Dir::DV, SpaceRank::Page, vec![
-                ChildEntry {
-                    id: NodeId("title".into()),
-                    pos: "0".into(),
-                    k: NodeKind::NText("Blog".into()),
-                    style: Style {
-                        step: Some(crate::scale::TypeStep::Ts7),
-                        weight: Some(crate::scale::Weight::WtBold),
-                        ..Default::default()
-                    },
-                    role: Role::RHead,
-                    x: None, y: None, w: None, h: None,
-                },
-                ChildEntry {
-                    id: NodeId("article".into()),
-                    pos: "1".into(),
-                    k: NodeKind::NText("First post content…".into()),
-                    style: Style {
-                        measure: Some(crate::scale::Measure::MeText),
-                        ..Default::default()
-                    },
-                    role: Role::RBody,
-                    x: None, y: None, w: None, h: None,
-                },
-            ]),
-            style: Default::default(),
-            role: Role::RNone,
-        },
-        clock: None,
-    }
-}
+fn generate_blog_app(settings: &crate::types::GenSettings) -> App {
+    let post_count = match settings.length {
+        crate::types::GenLength::Minimal => 2,
+        crate::types::GenLength::Standard => 3,
+        crate::types::GenLength::Detailed => 4,
+        crate::types::GenLength::Comprehensive => 6,
+    };
 
-fn generate_dashboard_app(_settings: &crate::types::GenSettings) -> App {
+    let posts = vec![
+        ("1", "Why typed IR matters for generative UI", "Design systems crash when markup is hand-rolled strings. A typed intermediate representation makes every emit a pure function of data — so the same document renders identically in a browser, a shell, or a queue.", "Mar 12"),
+        ("2", "The emit seam: one walk, many targets", "An IR node knows nothing about HTML. A Target impl knows nothing about prompts. The compiler marries them in a single exhaustive walk — add a node kind and every target breaks at compile time until it handles it.", "Mar 9"),
+        ("3", "Deterministic diffs over canonical form", "Two documents are equal iff their canonical bytes are equal. That property makes the version ledger trustworthy: a diff is a function of the data, never of key order or whitespace.", "Mar 4"),
+        ("4", "Ledger, not lossy history", "Re-generating a document updates its latest snapshot instead of piling up duplicates. The append-only ledger stays idempotent per id, so the History panel always compares meaningful states.", "Feb 27"),
+        ("5", "From prompt to portable interface", "A natural-language prompt becomes a typed IR tree, which becomes token-driven HTML. The pipeline is deterministic end to end — CI, batch generation, and the GUI all share one kernel.", "Feb 20"),
+        ("6", "Design tokens as data", "No inline pixels in emitted output. Every color, space, and type step is a var() reference into a single token algebra — so a skin swap is a data change, not a find-and-replace.", "Feb 14"),
+    ];
+
+    let rec_ty = Ty::TRec(vec![
+        Field { name: "key".into(), ty: Ty::TStr },
+        Field { name: "title".into(), ty: Ty::TStr },
+        Field { name: "body".into(), ty: Ty::TStr },
+        Field { name: "date".into(), ty: Ty::TStr },
+    ]);
+
+    let cell_vals: Vec<Val> = posts[..post_count].iter().map(|(k, t, b, d)| {
+        Val::VRec(HashMap::from([
+            ("key".into(), Val::VStr((*k).into())),
+            ("title".into(), Val::VStr((*t).into())),
+            ("body".into(), Val::VStr((*b).into())),
+            ("date".into(), Val::VStr((*d).into())),
+        ]))
+    }).collect();
+
     App {
         v: 0,
-        cells: vec![],
+        cells: vec![
+            Cell {
+                id: CellId("posts".into()),
+                ty: Ty::TList(Box::new(rec_ty.clone())),
+                init: Some(Val::VList(rec_ty, cell_vals)),
+                from: None,
+            },
+            Cell {
+                id: CellId("read_count".into()),
+                ty: Ty::TInt,
+                init: Some(Val::VInt(0)),
+                from: None,
+            },
+        ],
         edges: vec![],
         root: Node {
             id: NodeId("root".into()),
             k: NodeKind::NStack(Dir::DV, SpaceRank::Page, vec![
                 ChildEntry {
-                    id: NodeId("title".into()),
+                    id: NodeId("masthead".into()),
                     pos: "0".into(),
-                    k: NodeKind::NText("Dashboard".into()),
-                    style: Style {
-                        step: Some(crate::scale::TypeStep::Ts6),
-                        weight: Some(crate::scale::Weight::WtBold),
-                        ..Default::default()
-                    },
-                    role: Role::RHead,
+                    k: NodeKind::NStack(Dir::DH, SpaceRank::Between, vec![
+                        ChildEntry {
+                            id: NodeId("title".into()),
+                            pos: "0".into(),
+                            k: NodeKind::NText("Field Notes".into()),
+                            style: Style {
+                                step: Some(crate::scale::TypeStep::Ts7),
+                                weight: Some(crate::scale::Weight::WtBold),
+                                ..Default::default()
+                            },
+                            role: Role::RHead,
+                            x: None, y: None, w: None, h: None,
+                        },
+                        ChildEntry {
+                            id: NodeId("count".into()),
+                            pos: "1".into(),
+                            k: NodeKind::NText(format!("{post_count} posts").into()),
+                            style: Style {
+                                step: Some(crate::scale::TypeStep::Ts1),
+                                fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammar)),
+                                ..Default::default()
+                            },
+                            role: Role::RVal,
+                            x: None, y: None, w: None, h: None,
+                        },
+                    ]),
+                    style: Default::default(),
+                    role: Role::RNone,
                     x: None, y: None, w: None, h: None,
                 },
                 ChildEntry {
-                    id: NodeId("stats".into()),
+                    id: NodeId("list".into()),
                     pos: "1".into(),
-                    k: NodeKind::NGrid(Cols::C4, SpaceRank::GroupPad, vec![
+                    k: NodeKind::NEach(CellId("posts".into()), vec![
                         ChildEntry {
-                            id: NodeId("s1".into()),
+                            id: NodeId("post".into()),
                             pos: "0".into(),
                             k: NodeKind::NStack(Dir::DV, SpaceRank::Within, vec![
                                 ChildEntry {
-                                    id: NodeId("s1_v".into()),
+                                    id: NodeId("post_date".into()),
                                     pos: "0".into(),
-                                    k: NodeKind::NText("1,234".into()),
+                                    k: NodeKind::NText("Feb 14".into()),
                                     style: Style {
-                                        step: Some(crate::scale::TypeStep::Ts5),
-                                        weight: Some(crate::scale::Weight::WtBold),
+                                        step: Some(crate::scale::TypeStep::Ts0),
+                                        fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammar)),
                                         ..Default::default()
                                     },
-                                    role: Role::RVal,
+                                    role: Role::RNote,
                                     x: None, y: None, w: None, h: None,
                                 },
                                 ChildEntry {
-                                    id: NodeId("s1_l".into()),
+                                    id: NodeId("post_title".into()),
                                     pos: "1".into(),
-                                    k: NodeKind::NText("Users".into()),
+                                    k: NodeKind::NText("Post title".into()),
                                     style: Style {
-                                        fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammar)),
+                                        step: Some(crate::scale::TypeStep::Ts4),
+                                        weight: Some(crate::scale::Weight::WtBold),
+                                        ..Default::default()
+                                    },
+                                    role: Role::RBody,
+                                    x: None, y: None, w: None, h: None,
+                                },
+                                ChildEntry {
+                                    id: NodeId("post_body".into()),
+                                    pos: "2".into(),
+                                    k: NodeKind::NText("Post body…".into()),
+                                    style: Style {
+                                        measure: Some(crate::scale::Measure::MeText),
+                                        fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammarSoft)),
                                         ..Default::default()
                                     },
                                     role: Role::RBody,
@@ -459,18 +499,114 @@ fn generate_dashboard_app(_settings: &crate::types::GenSettings) -> App {
     }
 }
 
-fn generate_profile_app(_settings: &crate::types::GenSettings) -> App {
+fn generate_dashboard_app(settings: &crate::types::GenSettings) -> App {
+    let series = match settings.length {
+        crate::types::GenLength::Minimal => 4,
+        crate::types::GenLength::Standard => 6,
+        crate::types::GenLength::Detailed => 8,
+        crate::types::GenLength::Comprehensive => 12,
+    };
+    let rec_ty = Ty::TRec(vec![
+        Field { name: "key".into(), ty: Ty::TStr },
+        Field { name: "label".into(), ty: Ty::TStr },
+        Field { name: "value".into(), ty: Ty::TStr },
+        Field { name: "delta".into(), ty: Ty::TStr },
+    ]);
+    let stats = vec![
+        ("1", "Active users", "1,234", "+12%"),
+        ("2", "Documents", "847", "+5%"),
+        ("3", "Emit targets", "4", "+1"),
+        ("4", "Uptime", "99.98%", "—"),
+        ("5", "Prompts today", "218", "+34%"),
+        ("6", "Avg cells/doc", "6.2", "+0.4"),
+        ("7", "Diffs computed", "1,021", "+18%"),
+        ("8", "Ledger versions", "312", "+9%"),
+        ("9", "Render ms", "14", "−3"),
+        ("10", "Error rate", "0.1%", "−0.02"),
+        ("11", "Skins shipped", "4", "—"),
+        ("12", "Queue depth", "0", "—"),
+    ];
+    let cell_vals: Vec<Val> = stats[..stats.len().min(usize::max(4, series))].iter().map(|(k, l, v, d)| {
+        Val::VRec(HashMap::from([
+            ("key".into(), Val::VStr((*k).into())),
+            ("label".into(), Val::VStr((*l).into())),
+            ("value".into(), Val::VStr((*v).into())),
+            ("delta".into(), Val::VStr((*d).into())),
+        ]))
+    }).collect();
+
+    let stat_cards: Vec<ChildEntry> = (0..usize::max(4, series)).map(|i| {
+        let pos = format!("{i}");
+        ChildEntry {
+            id: NodeId(format!("s{i}")),
+            pos: pos.clone().into(),
+            k: NodeKind::NStack(Dir::DV, SpaceRank::Within, vec![
+                ChildEntry {
+                    id: NodeId(format!("s{i}_v")),
+                    pos: "0".into(),
+                    k: NodeKind::NText("—".into()),
+                    style: Style {
+                        step: Some(crate::scale::TypeStep::Ts5),
+                        weight: Some(crate::scale::Weight::WtBold),
+                        ..Default::default()
+                    },
+                    role: Role::RVal,
+                    x: None, y: None, w: None, h: None,
+                },
+                ChildEntry {
+                    id: NodeId(format!("s{i}_l")),
+                    pos: "1".into(),
+                    k: NodeKind::NText("—".into()),
+                    style: Style {
+                        fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammar)),
+                        ..Default::default()
+                    },
+                    role: Role::RBody,
+                    x: None, y: None, w: None, h: None,
+                },
+                ChildEntry {
+                    id: NodeId(format!("s{i}_d")),
+                    pos: "2".into(),
+                    k: NodeKind::NText("—".into()),
+                    style: Style {
+                        step: Some(crate::scale::TypeStep::Ts0),
+                        fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammarSoft)),
+                        ..Default::default()
+                    },
+                    role: Role::RNote,
+                    x: None, y: None, w: None, h: None,
+                },
+            ]),
+            style: Default::default(),
+            role: Role::RItem,
+            x: None, y: None, w: None, h: None,
+        }
+    }).collect();
+
     App {
         v: 0,
-        cells: vec![],
+        cells: vec![
+            Cell {
+                id: CellId("stats".into()),
+                ty: Ty::TList(Box::new(rec_ty.clone())),
+                init: Some(Val::VList(rec_ty, cell_vals)),
+                from: None,
+            },
+            Cell {
+                id: CellId("series".into()),
+                ty: Ty::TInt,
+                init: Some(Val::VInt(series as i64)),
+                from: None,
+            },
+        ],
         edges: vec![],
         root: Node {
             id: NodeId("root".into()),
             k: NodeKind::NStack(Dir::DV, SpaceRank::Page, vec![
                 ChildEntry {
-                    id: NodeId("name".into()),
+                    id: NodeId("title".into()),
                     pos: "0".into(),
-                    k: NodeKind::NText("User Name".into()),
+                    k: NodeKind::NText("Dashboard".into()),
                     style: Style {
                         step: Some(crate::scale::TypeStep::Ts6),
                         weight: Some(crate::scale::Weight::WtBold),
@@ -480,11 +616,155 @@ fn generate_profile_app(_settings: &crate::types::GenSettings) -> App {
                     x: None, y: None, w: None, h: None,
                 },
                 ChildEntry {
-                    id: NodeId("bio".into()),
+                    id: NodeId("stats".into()),
                     pos: "1".into(),
-                    k: NodeKind::NText("Bio goes here…".into()),
+                    k: NodeKind::NEach(CellId("stats".into()), stat_cards),
                     style: Default::default(),
-                    role: Role::RBody,
+                    role: Role::RNone,
+                    x: None, y: None, w: None, h: None,
+                },
+            ]),
+            style: Default::default(),
+            role: Role::RNone,
+        },
+        clock: None,
+    }
+}
+
+fn generate_profile_app(_settings: &crate::types::GenSettings) -> App {
+    let rec_ty = Ty::TRec(vec![
+        Field { name: "key".into(), ty: Ty::TStr },
+        Field { name: "action".into(), ty: Ty::TStr },
+        Field { name: "when".into(), ty: Ty::TStr },
+    ]);
+    let activity = vec![
+        ("1", "Generated a todo app", "2m ago"),
+        ("2", "Compared two versions", "1h ago"),
+        ("3", "Exported IR to JSON", "3h ago"),
+        ("4", "Switched skin to editorial", "yesterday"),
+        ("5", "Created a blank document", "2d ago"),
+    ];
+    let cell_vals: Vec<Val> = activity.iter().map(|(k, a, w)| {
+        Val::VRec(HashMap::from([
+            ("key".into(), Val::VStr((*k).into())),
+            ("action".into(), Val::VStr((*a).into())),
+            ("when".into(), Val::VStr((*w).into())),
+        ]))
+    }).collect();
+
+    App {
+        v: 0,
+        cells: vec![
+            Cell {
+                id: CellId("activity".into()),
+                ty: Ty::TList(Box::new(rec_ty.clone())),
+                init: Some(Val::VList(rec_ty, cell_vals)),
+                from: None,
+            },
+            Cell {
+                id: CellId("followers".into()),
+                ty: Ty::TInt,
+                init: Some(Val::VInt(48)),
+                from: None,
+            },
+        ],
+        edges: vec![],
+        root: Node {
+            id: NodeId("root".into()),
+            k: NodeKind::NStack(Dir::DV, SpaceRank::Page, vec![
+                ChildEntry {
+                    id: NodeId("card".into()),
+                    pos: "0".into(),
+                    k: NodeKind::NStack(Dir::DV, SpaceRank::Within, vec![
+                        ChildEntry {
+                            id: NodeId("avatar".into()),
+                            pos: "0".into(),
+                            k: NodeKind::NImg("".into(), "avatar".into()),
+                            style: Style {
+                                bg: Some(crate::scale::Paint::PPaper(crate::scale::PaperTone::Pa10)),
+                                radius: Some(crate::scale::Radius::RaFull),
+                                ..Default::default()
+                            },
+                            role: Role::RMedia,
+                            x: None, y: None, w: None, h: None,
+                        },
+                        ChildEntry {
+                            id: NodeId("name".into()),
+                            pos: "1".into(),
+                            k: NodeKind::NText("Alex Rivera".into()),
+                            style: Style {
+                                step: Some(crate::scale::TypeStep::Ts6),
+                                weight: Some(crate::scale::Weight::WtBold),
+                                ..Default::default()
+                            },
+                            role: Role::RHead,
+                            x: None, y: None, w: None, h: None,
+                        },
+                        ChildEntry {
+                            id: NodeId("bio".into()),
+                            pos: "2".into(),
+                            k: NodeKind::NText("Builds typed interface systems. Believes markup should be a pure function of data.".into()),
+                            style: Style {
+                                measure: Some(crate::scale::Measure::MeText),
+                                fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammar)),
+                                ..Default::default()
+                            },
+                            role: Role::RBody,
+                            x: None, y: None, w: None, h: None,
+                        },
+                        ChildEntry {
+                            id: NodeId("followers".into()),
+                            pos: "3".into(),
+                            k: NodeKind::NText("48 followers".into()),
+                            style: Style {
+                                step: Some(crate::scale::TypeStep::Ts1),
+                                fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammarSoft)),
+                                ..Default::default()
+                            },
+                            role: Role::RVal,
+                            x: None, y: None, w: None, h: None,
+                        },
+                    ]),
+                    style: Default::default(),
+                    role: Role::RItem,
+                    x: None, y: None, w: None, h: None,
+                },
+                ChildEntry {
+                    id: NodeId("activity".into()),
+                    pos: "1".into(),
+                    k: NodeKind::NEach(CellId("activity".into()), vec![
+                        ChildEntry {
+                            id: NodeId("row".into()),
+                            pos: "0".into(),
+                            k: NodeKind::NStack(Dir::DH, SpaceRank::Between, vec![
+                                ChildEntry {
+                                    id: NodeId("row_action".into()),
+                                    pos: "0".into(),
+                                    k: NodeKind::NText("Action".into()),
+                                    style: Default::default(),
+                                    role: Role::RBody,
+                                    x: None, y: None, w: None, h: None,
+                                },
+                                ChildEntry {
+                                    id: NodeId("row_when".into()),
+                                    pos: "1".into(),
+                                    k: NodeKind::NText("When".into()),
+                                    style: Style {
+                                        step: Some(crate::scale::TypeStep::Ts0),
+                                        fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammarSoft)),
+                                        ..Default::default()
+                                    },
+                                    role: Role::RNote,
+                                    x: None, y: None, w: None, h: None,
+                                },
+                            ]),
+                            style: Default::default(),
+                            role: Role::RItem,
+                            x: None, y: None, w: None, h: None,
+                        },
+                    ]),
+                    style: Default::default(),
+                    role: Role::RNone,
                     x: None, y: None, w: None, h: None,
                 },
             ]),
@@ -496,9 +776,43 @@ fn generate_profile_app(_settings: &crate::types::GenSettings) -> App {
 }
 
 fn generate_landing_page(prompt: &str, _settings: &crate::types::GenSettings) -> App {
+    let features = vec![
+        ("1", "Typed IR", "Every document is a typed tree. Add a node kind and every emit target breaks at compile time until it handles it — the type system is the spec."),
+        ("2", "One walk", "The compiler walks the IR once and hands each node to a Target. The GUI and the shell render byte-identically because both are projections of the same tree."),
+        ("3", "Deterministic diff", "Documents compare by canonical bytes. The version ledger is trustworthy because a diff is a function of the data, never of formatting."),
+        ("4", "Token-driven HTML", "Emitted markup references only design tokens — no inline pixels. A skin swap is a data change, not a find-and-replace across templates."),
+        ("5", "Headless shell", "The same kernel drives a scriptable CLI. CI, batch generation, and reproducible builds all run without a browser."),
+        ("6", "Append-only ledger", "Every generation snapshots IR into an idempotent ledger. Re-generating updates the latest version instead of piling up duplicates."),
+    ];
+    let rec_ty = Ty::TRec(vec![
+        Field { name: "key".into(), ty: Ty::TStr },
+        Field { name: "title".into(), ty: Ty::TStr },
+        Field { name: "body".into(), ty: Ty::TStr },
+    ]);
+    let cell_vals: Vec<Val> = features.iter().map(|(k, t, b)| {
+        Val::VRec(HashMap::from([
+            ("key".into(), Val::VStr((*k).into())),
+            ("title".into(), Val::VStr((*t).into())),
+            ("body".into(), Val::VStr((*b).into())),
+        ]))
+    }).collect();
+
     App {
         v: 0,
-        cells: vec![],
+        cells: vec![
+            Cell {
+                id: CellId("features".into()),
+                ty: Ty::TList(Box::new(rec_ty.clone())),
+                init: Some(Val::VList(rec_ty, cell_vals)),
+                from: None,
+            },
+            Cell {
+                id: CellId("signups".into()),
+                ty: Ty::TInt,
+                init: Some(Val::VInt(0)),
+                from: None,
+            },
+        ],
         edges: vec![],
         root: Node {
             id: NodeId("root".into()),
@@ -522,7 +836,7 @@ fn generate_landing_page(prompt: &str, _settings: &crate::types::GenSettings) ->
                         ChildEntry {
                             id: NodeId("subtitle".into()),
                             pos: "1".into(),
-                            k: NodeKind::NText("Generated by Valoric — a typed document compiler.".into()),
+                            k: NodeKind::NText("Turn conversation into portable interface systems — a typed document compiler with a deterministic pipeline.".into()),
                             style: Style {
                                 step: Some(crate::scale::TypeStep::Ts2),
                                 fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammar)),
@@ -532,11 +846,73 @@ fn generate_landing_page(prompt: &str, _settings: &crate::types::GenSettings) ->
                             x: None, y: None, w: None, h: None,
                         },
                         ChildEntry {
-                            id: NodeId("cta".into()),
+                            id: NodeId("cta_row".into()),
                             pos: "2".into(),
-                            k: NodeKind::NButton("Get Started".into(), ActionData::ASet(CellId("x".into()), Val::VBool(true))),
+                            k: NodeKind::NStack(Dir::DH, SpaceRank::Within, vec![
+                                ChildEntry {
+                                    id: NodeId("cta".into()),
+                                    pos: "0".into(),
+                                    k: NodeKind::NButton("Get Started".into(), ActionData::AIncr(CellId("signups".into()))),
+                                    style: Default::default(),
+                                    role: Role::RNone,
+                                    x: None, y: None, w: None, h: None,
+                                },
+                                ChildEntry {
+                                    id: NodeId("cta_count".into()),
+                                    pos: "1".into(),
+                                    k: NodeKind::NText("0 signups".into()),
+                                    style: Style {
+                                        fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammar)),
+                                        ..Default::default()
+                                    },
+                                    role: Role::RVal,
+                                    x: None, y: None, w: None, h: None,
+                                },
+                            ]),
                             style: Default::default(),
                             role: Role::RNone,
+                            x: None, y: None, w: None, h: None,
+                        },
+                    ]),
+                    style: Default::default(),
+                    role: Role::RNone,
+                    x: None, y: None, w: None, h: None,
+                },
+                ChildEntry {
+                    id: NodeId("features".into()),
+                    pos: "1".into(),
+                    k: NodeKind::NEach(CellId("features".into()), vec![
+                        ChildEntry {
+                            id: NodeId("feat".into()),
+                            pos: "0".into(),
+                            k: NodeKind::NStack(Dir::DV, SpaceRank::Within, vec![
+                                ChildEntry {
+                                    id: NodeId("feat_title".into()),
+                                    pos: "0".into(),
+                                    k: NodeKind::NText("Feature".into()),
+                                    style: Style {
+                                        step: Some(crate::scale::TypeStep::Ts3),
+                                        weight: Some(crate::scale::Weight::WtBold),
+                                        ..Default::default()
+                                    },
+                                    role: Role::RHead,
+                                    x: None, y: None, w: None, h: None,
+                                },
+                                ChildEntry {
+                                    id: NodeId("feat_body".into()),
+                                    pos: "1".into(),
+                                    k: NodeKind::NText("Description".into()),
+                                    style: Style {
+                                        measure: Some(crate::scale::Measure::MeText),
+                                        fg: Some(crate::scale::Paint::PRole(crate::scale::ColorRole::CrGrammar)),
+                                        ..Default::default()
+                                    },
+                                    role: Role::RBody,
+                                    x: None, y: None, w: None, h: None,
+                                },
+                            ]),
+                            style: Default::default(),
+                            role: Role::RItem,
                             x: None, y: None, w: None, h: None,
                         },
                     ]),
