@@ -17,5 +17,7 @@
 
 pub mod canonical;
 pub mod emit;
+pub mod gen;
 pub mod ir;
 pub mod scale;
+pub mod types;

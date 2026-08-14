@@ -11,6 +11,7 @@
 //! writes `var()` refs only.
 
 use crate::ir::SpaceRank;
+use serde::{Deserialize, Serialize};
 
 // ---------------------------------------------------------------------------
 // Tone families. Members are exactly the keys their ramp defines in
@@ -18,7 +19,7 @@ use crate::ir::SpaceRank;
 // no gate or runtime check.
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ColorRole {
     CrSurfaceDesk,
     CrTextPrimary,
@@ -32,14 +33,14 @@ pub enum ColorRole {
     CrRefusalSoft,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InkTone {
     Ik30,
     Ik50,
     Ik70,
     Ik100,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PaperTone {
     Pa0,
     Pa10,
@@ -48,7 +49,7 @@ pub enum PaperTone {
     Pa40,
     Pa50,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BlueTone {
     Bl10,
     Bl20,
@@ -57,7 +58,7 @@ pub enum BlueTone {
     Bl70,
     Bl80,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AmberTone {
     Am10,
     Am20,
@@ -65,14 +66,14 @@ pub enum AmberTone {
     Am60,
     Am70,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GreenTone {
     Gr10,
     Gr20,
     Gr60,
     Gr70,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RedTone {
     Rd10,
     Rd40,
@@ -80,7 +81,7 @@ pub enum RedTone {
     Rd70,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Paint {
     PRole(ColorRole),
     PInk(InkTone),
@@ -91,7 +92,7 @@ pub enum Paint {
     PRed(RedTone),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TypeStep {
     TsM2,
     TsM1,
@@ -108,57 +109,57 @@ pub enum TypeStep {
     TsMono0,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Radius {
     RaS,
     RaM,
     RaL,
     RaFull,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Motion {
     MoFast,
     MoBase,
     MoSlow,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Stroke {
     SkHair,
     SkThin,
     SkThick,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Border {
     pub w: Stroke,
     pub p: Paint,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Elev {
     ElSoft,
     ElMid,
     ElDeep,
     ElHard,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Measure {
     MeNarrow,
     MeText,
     MeWide,
     MeFull,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Align {
     AlStart,
     AlCenter,
     AlEnd,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Family {
     FaSans,
     FaSerif,
     FaMono,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Weight {
     WtLight,
     WtBook,
@@ -166,7 +167,7 @@ pub enum Weight {
     WtBold,
     WtBlack,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Track {
     TkTight,
     TkFlat,
@@ -177,7 +178,7 @@ pub enum Track {
 // Style — one property of the algebra as data. All-`None` is the default.
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Style {
     pub align: Option<Align>,
     pub bg: Option<Paint>,

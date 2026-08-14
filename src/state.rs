@@ -1,0 +1,253 @@
+//! TEA (The Elm Architecture) state management for Valoric.
+//!
+//! Model = signals, Update = actions, View = components.
+//! This is the heart of the TEA pattern in Leptos.
+
+use leptos::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+// Re-export shared types from the library
+pub use valoric::types::{GenScope, GenLength, GenStyle, GenSettings};
+
+/// The application model — all state in one place.
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct Model {
+    /// The current document being viewed/edited.
+    pub current_doc: Option<DocEntry>,
+    /// All documents in the workspace.
+    pub docs: Vec<DocEntry>,
+    /// Chat history.
+    pub chat: Vec<ChatMsg>,
+    /// Currently selected panel in the sidebar.
+    pub selected_panel: Panel,
+    /// The prompt input field.
+    pub prompt: String,
+    /// Generation settings.
+    pub gen_settings: GenSettings,
+    /// Document versions for diffing.
+    pub versions: Vec<DocVersion>,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct DocEntry {
+    pub id: String,
+    pub name: String,
+    pub created_at: String,
+    /// The generated IR document (serialized as JSON string).
+    pub ir_json: String,
+    /// The rendered HTML representation.
+    pub rendered_html: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct ChatMsg {
+    pub role: ChatRole,
+    pub content: String,
+    pub timestamp: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub enum ChatRole {
+    User,
+    Assistant,
+    System,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub enum Panel {
+    Documents,
+    Chat,
+    Inspector,
+    History,
+}
+
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct DocVersion {
+    pub id: String,
+    pub label: String,
+    pub timestamp: String,
+    pub doc_json: String,
+}
+
+impl Default for Model {
+    fn default() -> Self {
+        Self {
+            current_doc: None,
+            docs: vec![],
+            chat: vec![],
+            selected_panel: Panel::Chat,
+            prompt: String::new(),
+            gen_settings: GenSettings {
+                scope: GenScope::Greenfield,
+                length: GenLength::Standard,
+                style: GenStyle::Clean,
+            },
+            versions: vec![],
+        }
+    }
+}
+
+/// The store — holds the model signal and exposes update actions.
+#[derive(Clone, Copy)]
+pub struct Store {
+    pub model: RwSignal<Model>,
+}
+
+impl Store {
+    pub fn new() -> Self {
+        Self {
+            model: create_rw_signal(Model::default()),
+        }
+    }
+
+    /// Dispatch an action — the Update function in TEA.
+    pub fn dispatch(&self, action: Action) {
+        let mut model = self.model.get();
+        let new_model = update(&mut model, action);
+        self.model.set(new_model);
+    }
+}
+
+/// Actions — the Msg type in TEA.
+#[derive(Clone)]
+pub enum Action {
+    SelectPanel(Panel),
+    SetPrompt(String),
+    SendPrompt,
+    NewDocument,
+    OpenDocument(String),
+    DeleteDocument(String),
+    SetGenScope(GenScope),
+    SetGenLength(GenLength),
+    SetGenStyle(GenStyle),
+    ClearChat,
+    AddVersion(String, String),
+    DiffVersions(String, String),
+}
+
+/// The pure update function — Model + Action -> Model.
+fn update(model: &mut Model, action: Action) -> Model {
+    match action {
+        Action::SelectPanel(panel) => {
+            model.selected_panel = panel;
+        }
+        Action::SetPrompt(prompt) => {
+            model.prompt = prompt;
+        }
+        Action::SendPrompt => {
+            if !model.prompt.trim().is_empty() {
+                let prompt = model.prompt.clone();
+                let settings = model.gen_settings.clone();
+                model.chat.push(ChatMsg {
+                    role: ChatRole::User,
+                    content: prompt.clone(),
+                    timestamp: now(),
+                });
+                // Generate document from prompt
+                let ir = valoric::gen::generate_from_prompt(&prompt, &settings);
+                let rendered = valoric::gen::render_ir_to_html(&ir);
+                let ir_json = serde_json::to_string(&ir).unwrap_or_default();
+                let doc_name = format!("Generated: {}", if prompt.len() > 40 { &prompt[..40] } else { &prompt });
+                let id = format!("doc_{}", model.docs.len());
+                let entry = DocEntry {
+                    id: id.clone(),
+                    name: doc_name.clone(),
+                    created_at: now(),
+                    ir_json,
+                    rendered_html: rendered,
+                };
+                model.docs.push(entry.clone());
+                model.current_doc = Some(entry);
+                let edge_desc = if ir.edges.is_empty() {
+                    "no data bindings".to_string()
+                } else {
+                    format!("{} data bindings", ir.edges.len())
+                };
+                model.chat.push(ChatMsg {
+                    role: ChatRole::Assistant,
+                    content: format!("Generated document \"{}\" with {} cells and {}. Open it in the viewer.", doc_name, ir.cells.len(), edge_desc),
+                    timestamp: now(),
+                });
+                model.prompt = String::new();
+            }
+        }
+        Action::NewDocument => {
+            let id = format!("doc_{}", model.docs.len());
+            let ir = valoric::gen::create_blank_doc();
+            let rendered = valoric::gen::render_ir_to_html(&ir);
+            let ir_json = serde_json::to_string(&ir).unwrap_or_default();
+            let entry = DocEntry {
+                id: id.clone(),
+                name: format!("Untitled {}", model.docs.len() + 1),
+                created_at: now(),
+                ir_json,
+                rendered_html: rendered,
+            };
+            model.docs.push(entry.clone());
+            model.current_doc = Some(entry);
+        }
+        Action::OpenDocument(id) => {
+            if let Some(doc) = model.docs.iter().find(|d| d.id == id) {
+                model.current_doc = Some(doc.clone());
+            }
+        }
+        Action::DeleteDocument(id) => {
+            model.docs.retain(|d| d.id != id);
+            if let Some(ref current) = model.current_doc {
+                if current.id == id {
+                    model.current_doc = model.docs.first().cloned();
+                }
+            }
+        }
+        Action::SetGenScope(scope) => {
+            model.gen_settings.scope = scope;
+        }
+        Action::SetGenLength(length) => {
+            model.gen_settings.length = length;
+        }
+        Action::SetGenStyle(style) => {
+            model.gen_settings.style = style;
+        }
+        Action::ClearChat => {
+            model.chat.clear();
+        }
+        Action::AddVersion(id, label) => {
+            // Placeholder — would serialize current doc
+            model.versions.push(DocVersion {
+                id: id.clone(),
+                label,
+                timestamp: now(),
+                doc_json: "{}".to_string(),
+            });
+        }
+        Action::DiffVersions(a, b) => {
+            // Placeholder — would compute diff
+            model.chat.push(ChatMsg {
+                role: ChatRole::System,
+                content: format!("Diffing {} vs {}", a, b),
+                timestamp: now(),
+            });
+        }
+    }
+    model.clone()
+}
+
+fn now() -> String {
+    use web_sys::js_sys;
+    let date = js_sys::Date::new_0();
+    let secs = date.get_time() / 1000.0;
+    let millis = date.get_time() % 1000.0;
+    format!("{:.0}.{:03}", secs, millis)
+}
+
+/// Provide the store as context.
+pub fn provide_store() {
+    let store = Store::new();
+    provide_context(store);
+}
+
+pub fn use_store() -> Store {
+    use_context::<Store>().expect("Store not provided")
+}

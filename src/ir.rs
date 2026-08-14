@@ -9,6 +9,7 @@
 //! Haxe kernel does across its JS/CPP targets — that saturation is what makes a
 //! computation's result a function of the data, not the platform.
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
 
@@ -17,10 +18,10 @@ use std::fmt;
 // the boundary. Separate namespaces: a NodeId is never a CellId.
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct NodeId(pub String);
 
-#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct CellId(pub String);
 
 impl fmt::Display for NodeId {
@@ -48,7 +49,7 @@ impl fmt::Debug for CellId {
 // Closed enums. No variant is widened without a decision.
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Dir {
     DH,
     DV,
@@ -56,7 +57,7 @@ pub enum Dir {
 
 /// Closed column count — the grid's only integer comes from the enum, never the
 /// document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cols {
     C2,
     C3,
@@ -65,7 +66,7 @@ pub enum Cols {
 }
 
 /// Names ARE the `ds/tokens.json` space ranks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SpaceRank {
     Micro,
     Inline,
@@ -76,13 +77,13 @@ pub enum SpaceRank {
     Page,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Field {
     pub name: String,
     pub ty: Ty,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Ty {
     TInt,
     TStr,
@@ -95,21 +96,21 @@ pub enum Ty {
 /// is not an identity, so an address cannot survive a reorder if allowed to name
 /// one. `PRow` is bound to the pressed item's key before resolution; unbound it
 /// resolves to `None`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Step {
     PKey(String),
     PField(String),
     PRow,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Ord {
     Up,
     Down,
 }
 
 /// A closed, recursive expression language.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Expr {
     XLit(Val),
     XCell(CellId),
@@ -120,7 +121,7 @@ pub enum Expr {
 
 /// Closed operator set. Every operator is int,int→int; `BAdd` alone is also
 /// str,str→str.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Bin {
     BAdd,
     BSub,
@@ -129,7 +130,7 @@ pub enum Bin {
     BMod,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pred {
     pub field: String,
     pub to: Box<Expr>,
@@ -137,7 +138,7 @@ pub struct Pred {
 
 /// The closed λ set. The collection λs (`FCount`, `FProject`, `FSort`, `FFilter`)
 /// carry a payload and have no single-word wire form — `read_fn` refuses them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Fn {
     FIdStr,
     FUpper,
@@ -150,7 +151,7 @@ pub enum Fn {
     FFilter(Pred),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Slot {
     SText,
     SLabel,
@@ -158,7 +159,7 @@ pub enum Slot {
 
 /// A value. The payload carries its own type: a mismatched `Val` is
 /// unrepresentable.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Val {
     VInt(i64),
     VStr(String),
@@ -167,26 +168,26 @@ pub enum Val {
     VRec(HashMap<String, Val>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Path {
     pub root: CellId,
     pub steps: Vec<Step>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {
     SCell(CellId),
     SField(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AField {
     pub name: String,
     pub from: Expr,
 }
 
 /// What a press can do. Closed at seven constructors.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ActionData {
     ASet(CellId, Val),
     AToggle(Path),
@@ -199,7 +200,7 @@ pub enum ActionData {
 
 /// A node's role — what part it plays. A target reads the role to answer a
 /// semantic element instead of a bare div. `RNone` is the default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Role {
     RHead,
     RSub,
@@ -216,7 +217,7 @@ pub enum Role {
 /// kind. `pos` is a base-62 fraction between neighbors — only the moved child's
 /// pos changes on reorder. `x`/`y`/`w`/`h` are optional absolute
 /// lattice-quantised scene coordinates (Figma absolute-placement semantics).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChildEntry {
     pub id: NodeId,
     pub pos: String,
@@ -230,7 +231,7 @@ pub struct ChildEntry {
 }
 
 /// What a node is, over a closed nine-word domain.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NodeKind {
     NStack(Dir, SpaceRank, Vec<ChildEntry>),
     NText(String),
@@ -247,7 +248,7 @@ pub enum NodeKind {
 
 /// A cell states exactly one origin: an init value, or a derivative expression.
 /// The round trip refuses a cell carrying two origins.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cell {
     pub id: CellId,
     pub ty: Ty,
@@ -255,7 +256,7 @@ pub struct Cell {
     pub from: Option<Expr>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EdgeData {
     pub src: Source,
     pub fnn: Fn,
@@ -263,7 +264,7 @@ pub struct EdgeData {
     pub slot: Slot,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Node {
     pub id: NodeId,
     pub k: NodeKind,
@@ -273,7 +274,7 @@ pub struct Node {
 
 /// The whole document. `state = fold(ledger)`; the IR is the single source, the
 /// canvas / text / served page are projections of this one artifact.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct App {
     pub v: i64, // schema version; exactly 0
     pub cells: Vec<Cell>,
@@ -355,7 +356,7 @@ pub fn read_int(s: &str) -> i64 {
 // ---------------------------------------------------------------------------
 
 /// A λ typed against one input: an output type, or the reason it cannot apply.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Checked {
     COk(Ty),
     CRefusal(String),
