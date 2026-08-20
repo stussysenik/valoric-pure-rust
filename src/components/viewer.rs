@@ -1,7 +1,7 @@
 //! Document viewer — renders IR nodes through the emit seam.
 
 use leptos::prelude::*;
-use crate::state::{Store, Action};
+use crate::state::Store;
 
 #[component]
 pub fn Viewer() -> impl IntoView {

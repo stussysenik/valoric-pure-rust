@@ -1,7 +1,7 @@
 //! Chat AI panel — prompt input, history, generation trigger.
 
 use leptos::prelude::*;
-use crate::state::{Store, Action, Panel, ChatRole, GenScope, GenLength, GenStyle};
+use crate::state::{Action, Store, ChatRole, GenScope, GenLength, GenStyle};
 
 #[component]
 pub fn ChatPanel() -> impl IntoView {

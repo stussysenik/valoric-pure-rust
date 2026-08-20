@@ -851,7 +851,8 @@ const MOTION_MS: [i64; 3] = [80, 150, 240];
 const STEP_SIZE: [i64; 13] = [9, 11, 13, 12, 14, 18, 24, 32, 48, 72, 9, 10, 12];
 const STEP_LINE: [i64; 13] = [12, 16, 20, 16, 20, 24, 32, 40, 56, 76, 12, 16, 20];
 
-fn near(all: &[(String, i64)], n: i64) -> String {
+#[allow(dead_code)]
+fn _near(all: &[(String, i64)], n: i64) -> String {
     let mut best: Vec<(i64, i64)> = all.iter().map(|(_, v)| ((*v - n).abs(), *v)).collect();
     best.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
     let mut two: Vec<(i64, i64)> = best.into_iter().take(2).collect();

@@ -8,16 +8,26 @@ use std::collections::HashMap;
 pub fn generate_from_prompt(prompt: &str, settings: &crate::types::GenSettings) -> App {
     let prompt_lower = prompt.to_lowercase();
     
+    // Order matters: more specific matches must come before substring matches.
+    // "particle" contains "article", "prefix sum" contains "fix", etc.
     if prompt_lower.contains("todo") || prompt_lower.contains("task") {
         generate_todo_app(settings)
     } else if prompt_lower.contains("shop") || prompt_lower.contains("store") || prompt_lower.contains("product") {
         generate_shop_app(settings)
-    } else if prompt_lower.contains("blog") || prompt_lower.contains("article") || prompt_lower.contains("post") {
-        generate_blog_app(settings)
+    } else if prompt_lower.contains("particle") || prompt_lower.contains("particles") {
+        generate_particle_system(settings)
+    } else if prompt_lower.contains("matrix") || prompt_lower.contains("matmul") || prompt_lower.contains("multiply matrices") {
+        generate_matrix_multiply(settings)
+    } else if prompt_lower.contains("prefix sum") || prompt_lower.contains("scan") || prompt_lower.contains("prefix") {
+        generate_prefix_sum(settings)
+    } else if prompt_lower.contains("blur") || prompt_lower.contains("image filter") || prompt_lower.contains("convolution") || prompt_lower.contains("shader") {
+        generate_image_filter(settings)
     } else if prompt_lower.contains("dashboard") || prompt_lower.contains("analytics") || prompt_lower.contains("stats") {
         generate_dashboard_app(settings)
     } else if prompt_lower.contains("profile") || prompt_lower.contains("user") || prompt_lower.contains("account") {
         generate_profile_app(settings)
+    } else if prompt_lower.contains("blog") || prompt_lower.contains("article") || prompt_lower.contains("post") {
+        generate_blog_app(settings)
     } else {
         generate_landing_page(prompt, settings)
     }
@@ -920,6 +930,254 @@ fn generate_landing_page(prompt: &str, _settings: &crate::types::GenSettings) ->
                     role: Role::RNone,
                     x: None, y: None, w: None, h: None,
                 },
+            ]),
+            style: Default::default(),
+            role: Role::RNone,
+        },
+        clock: None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/// Shorthand for a leaf `ChildEntry` with default style/role.
+fn leaf_at(id: &str, pos: &str, k: NodeKind) -> ChildEntry {
+    ChildEntry {
+        id: NodeId(id.into()),
+        pos: pos.into(),
+        k,
+        style: Default::default(),
+        role: Role::RNone,
+        x: None,
+        y: None,
+        w: None,
+        h: None,
+    }
+}
+
+/// Shorthand for a child entry with a nested node.
+fn child(id: &str, pos: &str, k: NodeKind) -> ChildEntry {
+    ChildEntry {
+        id: NodeId(id.into()),
+        pos: pos.into(),
+        k,
+        style: Default::default(),
+        role: Role::RNone,
+        x: None,
+        y: None,
+        w: None,
+        h: None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Shader generators — NCompute root, NBuffer bindings, NEach body
+// ---------------------------------------------------------------------------
+
+/// Particle system: integrate position from velocity in a compute shader.
+fn generate_particle_system(_settings: &crate::types::GenSettings) -> App {
+    let vec3rec = Ty::TRec(vec![
+        Field { name: "x".into(), ty: Ty::TInt },
+        Field { name: "y".into(), ty: Ty::TInt },
+        Field { name: "z".into(), ty: Ty::TInt },
+    ]);
+
+    let positions_init: Vec<Val> = (0..8)
+        .map(|i| {
+            Val::VRec(std::collections::HashMap::from([
+                ("x".into(), Val::VInt(i as i64)),
+                ("y".into(), Val::VInt(0)),
+                ("z".into(), Val::VInt(0)),
+            ]))
+        })
+        .collect();
+    let velocities_init: Vec<Val> = (0..8)
+        .map(|i| {
+            Val::VRec(std::collections::HashMap::from([
+                ("x".into(), Val::VInt(1)),
+                ("y".into(), Val::VInt(i as i64)),
+                ("z".into(), Val::VInt(0)),
+            ]))
+        })
+        .collect();
+
+    App {
+        v: 0,
+        cells: vec![
+            Cell {
+                id: CellId("positions".into()),
+                ty: Ty::TList(Box::new(vec3rec.clone())),
+                init: Some(Val::VList(Ty::TList(Box::new(vec3rec.clone())), positions_init)),
+                from: None,
+            },
+            Cell {
+                id: CellId("velocities".into()),
+                ty: Ty::TList(Box::new(vec3rec.clone())),
+                init: Some(Val::VList(Ty::TList(Box::new(vec3rec.clone())), velocities_init)),
+                from: None,
+            },
+            Cell {
+                id: CellId("dt".into()),
+                ty: Ty::TInt,
+                init: Some(Val::VInt(1)),
+                from: None,
+            },
+        ],
+        edges: vec![],
+        root: Node {
+            id: NodeId("kernel".into()),
+            k: NodeKind::NCompute(64, vec![
+                leaf_at("pos_bind", "0", NodeKind::NBuffer(CellId("positions".into()), BufferAccess::ReadWrite)),
+                leaf_at("vel_bind", "1", NodeKind::NBuffer(CellId("velocities".into()), BufferAccess::Read)),
+                leaf_at("dt_bind", "2", NodeKind::NBuffer(CellId("dt".into()), BufferAccess::Uniform)),
+                child("loop", "3", NodeKind::NEach(CellId("positions".into()), vec![
+                    leaf_at("body", "0", NodeKind::NText(String::from(
+                        "let i = gid.x;\nlet p = cell_positions[i];\nlet v = cell_velocities[i];\ncell_positions[i] = vec3<i32>(p.x + v.x * cell_dt, p.y + v.y * cell_dt, p.z + v.z * cell_dt);"
+                    ))),
+                ])),
+            ]),
+            style: Default::default(),
+            role: Role::RNone,
+        },
+        clock: None,
+    }
+}
+
+/// Matrix multiply: C = A * B in a compute shader.
+fn generate_matrix_multiply(_settings: &crate::types::GenSettings) -> App {
+    let row = |r: i64| Val::VList(Ty::TInt, (0..4).map(|c| Val::VInt(r * 4 + c)).collect());
+    let mat_ty = Ty::TList(Box::new(Ty::TInt));
+
+    App {
+        v: 0,
+        cells: vec![
+            Cell {
+                id: CellId("a".into()),
+                ty: Ty::TList(Box::new(mat_ty.clone())),
+                init: Some(Val::VList(Ty::TList(Box::new(mat_ty.clone())), (0..4).map(row).collect())),
+                from: None,
+            },
+            Cell {
+                id: CellId("b".into()),
+                ty: Ty::TList(Box::new(mat_ty.clone())),
+                init: Some(Val::VList(Ty::TList(Box::new(mat_ty.clone())), (0..4).map(row).collect())),
+                from: None,
+            },
+            Cell {
+                id: CellId("c".into()),
+                ty: Ty::TList(Box::new(mat_ty.clone())),
+                init: Some(Val::VList(Ty::TList(Box::new(mat_ty.clone())), vec![
+                    Val::VList(Ty::TInt, vec![Val::VInt(0); 4]),
+                    Val::VList(Ty::TInt, vec![Val::VInt(0); 4]),
+                    Val::VList(Ty::TInt, vec![Val::VInt(0); 4]),
+                    Val::VList(Ty::TInt, vec![Val::VInt(0); 4]),
+                ])),
+                from: None,
+            },
+            Cell {
+                id: CellId("n".into()),
+                ty: Ty::TInt,
+                init: Some(Val::VInt(4)),
+                from: None,
+            },
+        ],
+        edges: vec![],
+        root: Node {
+            id: NodeId("kernel".into()),
+            k: NodeKind::NCompute(64, vec![
+                leaf_at("a_bind", "0", NodeKind::NBuffer(CellId("a".into()), BufferAccess::Read)),
+                leaf_at("b_bind", "1", NodeKind::NBuffer(CellId("b".into()), BufferAccess::Read)),
+                leaf_at("c_bind", "2", NodeKind::NBuffer(CellId("c".into()), BufferAccess::ReadWrite)),
+                leaf_at("n_bind", "3", NodeKind::NBuffer(CellId("n".into()), BufferAccess::Uniform)),
+                child("loop", "4", NodeKind::NEach(CellId("c".into()), vec![
+                    leaf_at("body", "0", NodeKind::NText(String::from(
+                        "let row = gid.x;\nvar sum: i32 = 0;\nfor (var k: i32 = 0; k < cell_n; k++) {\n    sum = sum + cell_a[row * cell_n + k] * cell_b[k * cell_n + row];\n}\ncell_c[row] = sum;"
+                    ))),
+                ])),
+            ]),
+            style: Default::default(),
+            role: Role::RNone,
+        },
+        clock: None,
+    }
+}
+
+/// Prefix sum (scan): parallel inclusive scan over an array.
+fn generate_prefix_sum(_settings: &crate::types::GenSettings) -> App {
+    let data: Vec<Val> = (1..=8).map(|i| Val::VInt(i as i64)).collect();
+    let list_ty = Ty::TList(Box::new(Ty::TInt));
+
+    App {
+        v: 0,
+        cells: vec![
+            Cell {
+                id: CellId("data".into()),
+                ty: list_ty.clone(),
+                init: Some(Val::VList(list_ty.clone(), data)),
+                from: None,
+            },
+        ],
+        edges: vec![],
+        root: Node {
+            id: NodeId("kernel".into()),
+            k: NodeKind::NCompute(64, vec![
+                leaf_at("data_bind", "0", NodeKind::NBuffer(CellId("data".into()), BufferAccess::ReadWrite)),
+                child("loop", "1", NodeKind::NEach(CellId("data".into()), vec![
+                    leaf_at("body", "0", NodeKind::NText(String::from(
+                        "let i = gid.x;\nif (i > 0) {\n    cell_data[i] = cell_data[i] + cell_data[i - 1];\n}"
+                    ))),
+                ])),
+            ]),
+            style: Default::default(),
+            role: Role::RNone,
+        },
+        clock: None,
+    }
+}
+
+/// Image filter: 3x3 box blur over a 2D grid.
+fn generate_image_filter(_settings: &crate::types::GenSettings) -> App {
+    let px: Vec<Val> = (0..16)
+        .map(|i| Val::VInt(if i == 5 || i == 6 || i == 9 || i == 10 { 255 } else { 0 }))
+        .collect();
+    let list_ty = Ty::TList(Box::new(Ty::TInt));
+
+    App {
+        v: 0,
+        cells: vec![
+            Cell {
+                id: CellId("input".into()),
+                ty: list_ty.clone(),
+                init: Some(Val::VList(list_ty.clone(), px.clone())),
+                from: None,
+            },
+            Cell {
+                id: CellId("output".into()),
+                ty: list_ty.clone(),
+                init: Some(Val::VList(list_ty.clone(), vec![Val::VInt(0); 16])),
+                from: None,
+            },
+            Cell {
+                id: CellId("width".into()),
+                ty: Ty::TInt,
+                init: Some(Val::VInt(4)),
+                from: None,
+            },
+        ],
+        edges: vec![],
+        root: Node {
+            id: NodeId("kernel".into()),
+            k: NodeKind::NCompute(64, vec![
+                leaf_at("in_bind", "0", NodeKind::NBuffer(CellId("input".into()), BufferAccess::Read)),
+                leaf_at("out_bind", "1", NodeKind::NBuffer(CellId("output".into()), BufferAccess::ReadWrite)),
+                leaf_at("w_bind", "2", NodeKind::NBuffer(CellId("width".into()), BufferAccess::Uniform)),
+                child("loop", "3", NodeKind::NEach(CellId("output".into()), vec![
+                    leaf_at("body", "0", NodeKind::NText(String::from(
+                        "let i = gid.x;\nlet x = i % cell_width;\nlet y = i / cell_width;\nvar sum: i32 = 0;\nvar count: i32 = 0;\nfor (var dy: i32 = -1; dy <= 1; dy++) {\n    for (var dx: i32 = -1; dx <= 1; dx++) {\n        let nx = x + dx;\n        let ny = y + dy;\n        if (nx >= 0 && nx < cell_width && ny >= 0 && ny < cell_width) {\n            sum = sum + cell_input[ny * cell_width + nx];\n            count = count + 1;\n        }\n    }\n}\ncell_output[i] = sum / count;"
+                    ))),
+                ])),
             ]),
             style: Default::default(),
             role: Role::RNone,

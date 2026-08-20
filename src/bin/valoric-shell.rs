@@ -14,7 +14,6 @@
 use std::fs;
 use std::path::PathBuf;
 
-use valoric::emit::html::HtmlTarget;
 use valoric::gen::{create_blank_doc, generate_from_prompt};
 use valoric::types::{GenLength, GenScope, GenStyle, GenSettings};
 
@@ -68,8 +67,11 @@ fn split_args(args: &[String]) -> (Vec<String>, Option<PathBuf>) {
 }
 
 fn render_html(ir: &valoric::ir::App) -> String {
-    let mut target = HtmlTarget::new();
-    valoric::emit::app(ir, &mut target)
+    valoric::render_html(ir)
+}
+
+fn render_with_target(ir: &valoric::ir::App, target: &str) -> String {
+    valoric::render_with_target(ir, target)
 }
 
 fn ir_name(ir: &valoric::ir::App) -> String {
@@ -103,14 +105,25 @@ fn cmd_generate(args: &[String]) {
     };
     let ir = generate_from_prompt(&prompt, &settings);
     let path = out.unwrap_or_else(|| "valoric-out.html".into());
-    if path.extension().and_then(|e| e.to_str()) == Some("json") {
+    let ext = path.extension().and_then(|e| e.to_str());
+    if ext == Some("json") {
         let json = serde_json::to_string_pretty(&ir).unwrap_or_else(|e| die(&format!("serialize IR: {e}")));
         fs::write(&path, &json).unwrap_or_else(|e| die(&format!("write {}: {}", path.display(), e)));
         println!("generated {} ({} cells, {} edges) → {} (IR JSON)", ir_name(&ir), ir.cells.len(), ir.edges.len(), path.display());
-    } else {
-        let rendered = render_html(&ir);
-        write_html(&path, &rendered, &format!("generated {} ({} cells, {} edges)", ir_name(&ir), ir.cells.len(), ir.edges.len()));
+        return;
     }
+    // Pick emit target by extension.
+    let target_name = match ext {
+        Some("wgsl") => "wgsl",
+        Some("js") => "threejs",
+        Some("jsx") => "react",
+        Some("tsx") => "react",
+        Some("ujson") => "unreal",
+        Some("py") => "blender",
+        _ => "html",
+    };
+    let rendered = render_with_target(&ir, target_name);
+    write_html(&path, &rendered, &format!("generated {} ({} cells, {} edges)", ir_name(&ir), ir.cells.len(), ir.edges.len()));
 }
 
 fn cmd_emit(args: &[String]) {
@@ -155,6 +168,8 @@ fn root_kind(ir: &valoric::ir::App) -> &'static str {
         valoric::ir::NodeKind::NGrid(_, _, _) => "grid",
         valoric::ir::NodeKind::NScreen(_, _) => "screen",
         valoric::ir::NodeKind::NCheckout(_, _) => "checkout",
+        valoric::ir::NodeKind::NCompute(_, _) => "compute",
+        valoric::ir::NodeKind::NBuffer(_, _) => "buffer",
     }
 }
 
@@ -182,7 +197,7 @@ fn cmd_registry() {
     let reg = valoric::emit::registry();
     println!("{} registered target(s):", reg.len());
     for t in &reg {
-        let mut probe = (t.make)();
+        let probe = (t.make)();
         println!(
             "  {:<8} .{:<4} skins: {}",
             t.name,

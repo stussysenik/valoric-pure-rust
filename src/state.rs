@@ -5,7 +5,7 @@
 
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+
 
 // Re-export shared types from the library
 pub use valoric::types::{GenScope, GenLength, GenStyle, GenSettings};
@@ -25,6 +25,8 @@ pub struct Model {
     pub prompt: String,
     /// Generation settings.
     pub gen_settings: GenSettings,
+    /// The selected emit target for generation.
+    pub gen_target: String,
     /// Document versions for diffing.
     pub versions: Vec<DocVersion>,
 }
@@ -84,6 +86,7 @@ impl Default for Model {
                 length: GenLength::Standard,
                 style: GenStyle::Clean,
             },
+            gen_target: "html".into(),
             versions: vec![],
         }
     }
@@ -98,7 +101,7 @@ pub struct Store {
 impl Store {
     pub fn new() -> Self {
         Self {
-            model: create_rw_signal(Model::default()),
+            model: RwSignal::new(Model::default()),
         }
     }
 
@@ -112,6 +115,7 @@ impl Store {
 
 /// Actions — the Msg type in TEA.
 #[derive(Clone)]
+#[allow(dead_code)]
 pub enum Action {
     SelectPanel(Panel),
     SetPrompt(String),
@@ -275,11 +279,13 @@ fn now() -> String {
 }
 
 /// Provide the store as context.
+#[allow(dead_code)]
 pub fn provide_store() {
     let store = Store::new();
     provide_context(store);
 }
 
+#[allow(dead_code)]
 pub fn use_store() -> Store {
     use_context::<Store>().expect("Store not provided")
 }

@@ -224,7 +224,7 @@ impl Target for HtmlTarget {
 
     fn button(
         &mut self,
-        id: &NodeId,
+        _id: &NodeId,
         label: &str,
         on: &str,
         _row: bool,
@@ -239,8 +239,8 @@ impl Target for HtmlTarget {
         )
     }
 
-    fn checkout(&mut self, id: &NodeId, label: &str, _list: &CellId, style: &Style, _role: Role) -> String {
-        let on = Self::handler_name(id);
+    fn checkout(&mut self, _id: &NodeId, label: &str, _list: &CellId, style: &Style, _role: Role) -> String {
+        let on = Self::handler_name(_id);
         let s = Self::style_attr(style);
         format!(
             "<button class=\"btn btn-checkout\" data-on=\"{on}\"{s}>{}</button>",
@@ -285,6 +285,15 @@ impl Target for HtmlTarget {
         let body: String = kids.iter().map(|u| u.body.clone()).collect();
         let s = Self::style_attr(style);
         format!("<div class=\"screen\" data-route=\"{routing}\"{s}>{body}</div>")
+    }
+    fn compute(&mut self, _id: &NodeId, wg: u32, kids: &[Unit], style: &Style, _role: Role) -> String {
+        let body: String = kids.iter().map(|u| u.body.clone()).collect();
+        let s = Self::style_attr(style);
+        format!("<div class=\"compute\" data-workgroup=\"{wg}\"{s}>{body}</div>")
+    }
+    fn buffer(&mut self, _id: &NodeId, binding: &CellId, access: crate::ir::BufferAccess, style: &Style, _role: Role) -> String {
+        let s = Self::style_attr(style);
+        format!("<div class=\"buffer\" data-binding=\"{binding}\" data-access=\"{access:?}\"{s}></div>")
     }
 
     fn set(&mut self, cell: &CellId, to: &Val) -> String {

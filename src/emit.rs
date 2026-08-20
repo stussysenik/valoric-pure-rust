@@ -17,12 +17,17 @@
 use std::collections::HashMap;
 
 use crate::ir::{
-    self, ActionData, App, AField, Bin, CellId, ChildEntry, Expr, Fn, NodeId, NodeKind, Path,
-    Pred, Role, SpaceRank, Ty, Val,
+    self, ActionData, App, AField, Bin, BufferAccess, CellId, ChildEntry, Expr, Fn, NodeId,
+    NodeKind, Path, Pred, Role, SpaceRank, Ty, Val,
 };
 use crate::scale::Style;
 
 pub mod html;
+pub mod wgsl;
+pub mod threejs;
+pub mod react;
+pub mod unreal;
+pub mod blender;
 
 /// The pieces [`Target::file`] composes. A target reads what it needs; the walk
 /// produces all of them so no piece is silently lost when the walk changes.
@@ -86,6 +91,9 @@ pub trait Target {
     // --- file/root composition --------------------------------------------
     /// Compose a whole file from the pieces the walk produced.
     fn file(&mut self, parts: FileParts<'_>) -> String;
+    /// Pre-register a buffer binding so `state()` can skip double-emission.
+    /// The WGSL target populates its `buffer_access` map; others no-op.
+    fn register_buffer(&mut self, cell: &CellId, access: BufferAccess) {}
     /// Where the assembled unit lives (a project target overrides this).
     fn tree(&mut self, unit: &str) -> String;
 
@@ -99,6 +107,12 @@ pub trait Target {
     fn img(&mut self, id: &NodeId, src: &str, alt: &str, style: &Style, role: Role) -> String;
     fn grid(&mut self, id: &NodeId, cols: usize, rank: SpaceRank, kids: &[Unit], style: &Style, role: Role) -> String;
     fn screen(&mut self, id: &NodeId, routing: &str, kids: &[Unit], style: &Style) -> String;
+    /// Compute kernel entry point. `workgroup_size` is the X dimension; kids
+    /// are the body (buffer bindings + dispatch logic).
+    fn compute(&mut self, id: &NodeId, workgroup_size: u32, kids: &[Unit], style: &Style, role: Role) -> String;
+    /// Buffer binding declaration. `binding` names the cell; `access` is the
+    /// GPU access mode.
+    fn buffer(&mut self, id: &NodeId, binding: &CellId, access: BufferAccess, style: &Style, role: Role) -> String;
 
     // --- action handlers (the seven `ActionData` ctors) -------------------
     /// Each takes raw IR and renders internally — the walk never holds an
@@ -125,6 +139,28 @@ use ir::Dir;
 /// Render `app` through `t`, returning the composed file string. Pure over the
 /// IR: no clock, no RNG, no target-global state beyond `t`'s own accumulation.
 pub fn app(app: &App, t: &mut dyn Target) -> String {
+    // 0. Pre-pass: register every NBuffer cell so the state walk can skip
+    //    double-emitting a buffer that the walk will also declare. The WGSL
+    //    target needs this to emit the right access mode; other targets no-op.
+    fn find_buffers(k: &NodeKind, t: &mut dyn Target) {
+        if let NodeKind::NBuffer(cell, access) = k {
+            t.register_buffer(cell, *access);
+        }
+        match k {
+            NodeKind::NStack(_, _, kids)
+            | NodeKind::NEach(_, kids)
+            | NodeKind::NGrid(_, _, kids)
+            | NodeKind::NScreen(_, kids)
+            | NodeKind::NCompute(_, kids) => {
+                for c in kids {
+                    find_buffers(&c.k, t);
+                }
+            }
+            _ => {}
+        }
+    }
+    find_buffers(&app.root.k, t);
+
     // 1. State: stated cells first (those with an init and no `from`), then
     //    derived cells in dependency order. The IR guarantees a cell has
     //    exactly one origin, so this partition is total.
@@ -152,7 +188,8 @@ pub fn app(app: &App, t: &mut dyn Target) -> String {
 
     // 2. The root walk (no edges/bound threading in this foundation slice —
     //    edges bind λ outputs to slots; see `node`).
-    let body = node(&app.root, t, app, false);
+    let root = node(&app.root, t, app, false);
+    let body = t.tree(&root);
 
     // 3. Compose.
     let parts = FileParts {
@@ -202,6 +239,11 @@ fn node(n: &ir::Node, t: &mut dyn Target, app: &App, row: bool) -> String {
             t.screen(&n.id, &routing, &units, &n.style)
         }
         NodeKind::NCheckout(label, cell) => t.checkout(&n.id, label, cell, &n.style, n.role),
+        NodeKind::NCompute(workgroup_size, kids) => {
+            let units: Vec<Unit> = kids.iter().map(|c| unit(c, t, app, row)).collect();
+            t.compute(&n.id, *workgroup_size, &units, &n.style, n.role)
+        }
+        NodeKind::NBuffer(cell, access) => t.buffer(&n.id, cell, *access, &n.style, n.role),
     }
 }
 
@@ -352,11 +394,38 @@ pub struct Registered<'a> {
 /// trait's exhaustiveness guarantees a new `NodeKind` breaks every entry at
 /// compile time.
 pub fn registry<'a>() -> Vec<Registered<'a>> {
-    vec![Registered {
-        name: "html",
-        skins: &["clean", "professional", "playful", "editorial"],
-        make: || Box::new(crate::emit::html::HtmlTarget::new()),
-    }]
+    vec![
+        Registered {
+            name: "html",
+            skins: &["clean", "professional", "playful", "editorial"],
+            make: || Box::new(crate::emit::html::HtmlTarget::new()),
+        },
+        Registered {
+            name: "wgsl",
+            skins: &["default"],
+            make: || Box::new(crate::emit::wgsl::WgslTarget::new()),
+        },
+        Registered {
+            name: "threejs",
+            skins: &["default"],
+            make: || Box::new(crate::emit::threejs::ThreeJsTarget::new()),
+        },
+        Registered {
+            name: "react",
+            skins: &["default"],
+            make: || Box::new(crate::emit::react::ReactTarget::new()),
+        },
+        Registered {
+            name: "unreal",
+            skins: &["default"],
+            make: || Box::new(crate::emit::unreal::UnrealTarget::new()),
+        },
+        Registered {
+            name: "blender",
+            skins: &["default"],
+            make: || Box::new(crate::emit::blender::BlenderTarget::new()),
+        },
+    ]
 }
 
 #[cfg(test)]
@@ -463,6 +532,14 @@ mod tests {
         }
         fn screen(&mut self, _: &NodeId, routing: &str, kids: &[Unit], _: &Style) -> String {
             self.seen.push(format!("screen({}, kids={})", routing, kids.len()));
+            String::new()
+        }
+        fn compute(&mut self, _: &NodeId, wg: u32, kids: &[Unit], _: &Style, _: Role) -> String {
+            self.seen.push(format!("compute(wg={}, kids={})", wg, kids.len()));
+            String::new()
+        }
+        fn buffer(&mut self, _: &NodeId, binding: &CellId, access: BufferAccess, _: &Style, _: Role) -> String {
+            self.seen.push(format!("buffer({}, {:?})", binding, access));
             String::new()
         }
         fn set(&mut self, cell: &CellId, to: &Val) -> String {

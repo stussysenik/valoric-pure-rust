@@ -230,7 +230,18 @@ pub struct ChildEntry {
     pub h: Option<i64>,
 }
 
-/// What a node is, over a closed nine-word domain.
+/// GPU buffer access mode for shader storage bindings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BufferAccess {
+    /// `var<storage, read>`.
+    Read,
+    /// `var<storage, read_write>`.
+    ReadWrite,
+    /// `var<uniform>`.
+    Uniform,
+}
+
+/// What a node is, over a closed domain.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NodeKind {
     NStack(Dir, SpaceRank, Vec<ChildEntry>),
@@ -244,6 +255,13 @@ pub enum NodeKind {
     NScreen(CellId, Vec<ChildEntry>),
     /// Checkout button — an external side-effect, so a node, not an action.
     NCheckout(String, CellId),
+    /// Compute kernel entry point. `u32` is the workgroup size; kids are the
+    /// body (buffer bindings + dispatch logic). The only node that turns an
+    /// IR document into a runnable GPU program.
+    NCompute(u32, Vec<ChildEntry>),
+    /// Buffer binding declaration. Names a cell and its GPU access mode;
+    /// the cell's type becomes the buffer's element type.
+    NBuffer(CellId, BufferAccess),
 }
 
 /// A cell states exactly one origin: an init value, or a derivative expression.
@@ -1044,7 +1062,8 @@ pub fn node_ids(app: &App) -> Vec<NodeId> {
             NodeKind::NStack(_, _, kids)
             | NodeKind::NEach(_, kids)
             | NodeKind::NGrid(_, _, kids)
-            | NodeKind::NScreen(_, kids) => {
+            | NodeKind::NScreen(_, kids)
+            | NodeKind::NCompute(_, kids) => {
                 for c in kids {
                     out.push(c.id.clone());
                     walk(&c.k, out);

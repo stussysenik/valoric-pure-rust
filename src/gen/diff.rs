@@ -82,7 +82,7 @@ pub fn diff_documents_str(a: &str, b: &str) -> String {
 
 /// Convert an `App` into a canonical `Value` for comparison. The shape mirrors
 /// the IR: a record with `version`, `cells`, `edges`, and `root`.
-fn app_to_value(app: &App) -> Value {
+pub fn app_to_value(app: &App) -> Value {
     Value::Object(
         vec![
             ("version".to_string(), Value::Int(app.v)),
@@ -131,7 +131,8 @@ fn node_children(k: &crate::ir::NodeKind) -> Vec<&crate::ir::ChildEntry> {
         crate::ir::NodeKind::NStack(_, _, kids)
         | crate::ir::NodeKind::NGrid(_, _, kids)
         | crate::ir::NodeKind::NScreen(_, kids)
-        | crate::ir::NodeKind::NEach(_, kids) => kids.iter().collect(),
+        | crate::ir::NodeKind::NEach(_, kids)
+        | crate::ir::NodeKind::NCompute(_, kids) => kids.iter().collect(),
         _ => vec![],
     }
 }
@@ -175,6 +176,8 @@ fn node_kind_name(k: &crate::ir::NodeKind) -> &'static str {
         NGrid(_, _, _) => "grid",
         NScreen(_, _) => "screen",
         NCheckout(_, _) => "checkout",
+        NCompute(_, _) => "compute",
+        NBuffer(_, _) => "buffer",
     }
 }
 

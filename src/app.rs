@@ -153,7 +153,7 @@ fn HistoryPanel() -> impl IntoView {
     let store = use_context::<Store>().expect("Store not provided");
     let model = store.model;
     // Local selection state: the ids of up to two versions to compare.
-    let selected = create_rw_signal::<Vec<String>>(vec![]);
+    let selected = RwSignal::new(vec![]);
 
     view! {
         <div class="history-panel">
